@@ -5,14 +5,7 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
+import org.springframework.web.bind.annotation.*;
 import tech.yaikob.pulsewatch.monitor.dto.MonitorRequest;
 import tech.yaikob.pulsewatch.monitor.dto.MonitorResponse;
 
@@ -30,10 +23,8 @@ public class MonitorController {
     }
 
     @GetMapping ("/monitors/{id}")
-    public ResponseEntity<MonitorResponse> getMonitorById(@PathVariable Long id){
-            return monitorService.getMonitorById(id).map(ResponseEntity::ok)
-            .orElseGet(() -> ResponseEntity.notFound().build());
-        
+    public ResponseEntity<MonitorResponse> getMonitorById(@PathVariable Long id) {
+        return ResponseEntity.ok(monitorService.getMonitorById(id));
     }
 
     @PostMapping("/monitors")
@@ -60,6 +51,11 @@ public class MonitorController {
     public ResponseEntity<List<MonitorResponse>> getActiveMonitors() {
         List<MonitorResponse> response = monitorService.getActiveMonitors();
         return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/monitors/{id}")
+    public ResponseEntity<MonitorResponse> updateMonitor(@PathVariable Long id, @Valid @RequestBody MonitorRequest monitor){
+      return ResponseEntity.ok(monitorService.updateMonitor(id, monitor));
     }
 
 }

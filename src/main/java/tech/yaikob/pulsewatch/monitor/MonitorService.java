@@ -3,6 +3,7 @@ package tech.yaikob.pulsewatch.monitor;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
 import tech.yaikob.pulsewatch.monitor.dto.MonitorRequest;
@@ -32,12 +33,15 @@ public class MonitorService {
 
     }
 
- public Optional<MonitorResponse> getMonitorById(Long id) {
-    return monitorRepository.findById(id).map(this::toResponse);
- }
+ public MonitorResponse getMonitorById(Long id) {
+     return monitorRepository.findById(id)
+             .map(this::toResponse)
+             .orElseThrow(() -> new MonitorNotFoundException(id));
+    }
       
 
     public MonitorResponse createMonitor(MonitorRequest monitor) {
+
         Monitor newMonitor = new Monitor(monitor.name(), monitor.url(), monitor.checkIntervalSeconds());
         Monitor createdMonitor = monitorRepository.save(newMonitor);
         return toResponse(createdMonitor);
@@ -53,4 +57,14 @@ public class MonitorService {
         return true;
     }
 
+    @Transactional
+    public MonitorResponse updateMonitor(Long id, MonitorRequest monitorRequest){
+        Monitor monitor = monitorRepository.findById(id).orElseThrow(()-> new MonitorNotFoundException(id));
+
+        monitor.setName(monitorRequest.name());
+        monitor.setUrl(monitorRequest.url());
+        monitor.setCheckIntervalSeconds(monitorRequest.checkIntervalSeconds());
+
+        return toResponse(monitorRepository.save(monitor));
+    }
 }

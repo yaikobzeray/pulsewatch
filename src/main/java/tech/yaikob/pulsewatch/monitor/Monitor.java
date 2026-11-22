@@ -50,11 +50,27 @@ public class Monitor {
        }
     }
 
-    // getters
+//    // getters
+//    public Long getId() {
+//        return id;
+//    }
+//      public String getName() {
+//        return name;
+//    }
+//
+//    public String getUrl() {
+//        return url;
+//    }
+//
+//    public int getCheckIntervalSeconds() {
+//        return checkIntervalSeconds;
+//    }
+
     public Long getId() {
         return id;
     }
-      public String getName() {
+
+    public String getName() {
         return name;
     }
 
@@ -73,5 +89,33 @@ public class Monitor {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+
+//
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public void setUrl(String url) {
+        this.url = url;
+    }
+
+    public void setCheckIntervalSeconds(int checkIntervalSeconds) {
+        this.checkIntervalSeconds = checkIntervalSeconds;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
     
 }
