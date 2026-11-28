@@ -4,6 +4,8 @@ import org.mockito.ArgumentCaptor;
 import tech.yaikob.pulsewatch.monitor.dto.MonitorRequest;
 import tech.yaikob.pulsewatch.monitor.dto.MonitorResponse;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.Mockito.*;
@@ -13,7 +15,7 @@ private final MonitorRepository repository = mock(MonitorRepository.class);
     private final MonitorService service = new MonitorService(repository);
 
     @Test
-    void getMonitorById_returnsEmpty_whenMonitorDoesNotExist(){
+    void getMonitorById_throwsNotFound_whenMonitorDoesNotExist(){
 //        arrange
         when(repository.findById(99L)).thenReturn(Optional.empty());
         // Act & Assert
@@ -33,6 +35,8 @@ private final MonitorRepository repository = mock(MonitorRepository.class);
         when(repository.findById(1L)).thenReturn(Optional.of(monitor));
         MonitorResponse result = service.getMonitorById(1L);
         assertThat(result.name()).isEqualTo("Test");
+        assertThat(result.url()).isEqualTo("https://www.test.com");
+        assertThat(result.checkIntervalSeconds()).isEqualTo(120);
  }
 @Test
 void createMonitor_returnsTheMonitor_whenRequestMonitorIsCorrect() {
@@ -77,7 +81,7 @@ void createMonitor_returnsTheMonitor_whenRequestMonitorIsCorrect() {
 //        act
         boolean result = service.deleteMonitor(1L);
 //        assert
-        assertThat(result).isEqualTo(false);
+        assertThat(result).isFalse();
 //        verify
         verify(repository).existsById(1L);
         verify(repository, never()).deleteById(1L);
@@ -134,6 +138,23 @@ void createMonitor_returnsTheMonitor_whenRequestMonitorIsCorrect() {
         );
      assertThatThrownBy(()-> service.updateMonitor(999L, updateRequest)).isInstanceOf(MonitorNotFoundException.class);
      verify(repository, never()).save(any(Monitor.class));
+    }
+
+    @Test
+    void getActiveMonitors_returns200_whenActiveMonitorsExist(){
+        Monitor activeMonitor1 = new Monitor();
+        activeMonitor1.setName("Google");
+        activeMonitor1.setUrl("https://google.com");
+        activeMonitor1.setActive(true);
+
+        Monitor activeMonitor2 = new Monitor();
+        activeMonitor2.setName("GitHub");
+        activeMonitor2.setUrl("https://github.com");
+        activeMonitor2.setActive(true);
+        when(repository.findByActiveTrue()).thenReturn(List.of(activeMonitor1,activeMonitor2));
+        List<MonitorResponse> result = service.getActiveMonitors();
+        assertThat(result).hasSize(2);
+        verify(repository).findByActiveTrue();
     }
 
 }

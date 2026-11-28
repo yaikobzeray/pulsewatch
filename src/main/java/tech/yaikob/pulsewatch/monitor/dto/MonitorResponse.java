@@ -12,4 +12,5 @@ public record MonitorResponse( Long id,
      String url,
      boolean active,
      Integer checkIntervalSeconds,
-     Instant createdAt) {}
+     Instant createdAt
+) {}
