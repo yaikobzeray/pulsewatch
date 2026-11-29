@@ -1,0 +1,1 @@
+![PulseWatch CI](https://github.com/yaikobzeray/pulsewatch/actions/workflows/ci.yml/badge.svg)
