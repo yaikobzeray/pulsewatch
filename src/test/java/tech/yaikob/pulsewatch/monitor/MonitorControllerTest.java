@@ -1,7 +1,5 @@
 package tech.yaikob.pulsewatch.monitor;
 
-import jdk.jfr.ContentType;
-import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.MediaType;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,7 +77,10 @@ public class MonitorControllerTest {
                 120,
                 Instant.now()
         );
-        when(monitorService.createMonitor(any(MonitorRequest.class))).thenReturn(response);
+        MonitorRequest monitorRequest = new MonitorRequest("Google",
+                "https://google.com",
+                120);
+        when(monitorService.createMonitor(monitorRequest)).thenReturn(response);
         assertThat(mvc.post()
                 .uri("/api/monitors")
                 .contentType(String.valueOf(MediaType.APPLICATION_JSON))
@@ -112,6 +113,47 @@ public class MonitorControllerTest {
                 "checkIntervalSeconds":120
                 }""")).hasStatus(HttpStatus.BAD_REQUEST);
 
+
+    }
+    @Test
+    void createMonitor_returns400_whenNameIsLong(){
+        assertThat(mvc.post().uri("/api/monitors").contentType(String.valueOf(MediaType.APPLICATION_JSON)).content("""
+                {
+                "name":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "url":"https://google.com",
+                "checkIntervalSeconds":120
+                }""")).hasStatus(HttpStatus.BAD_REQUEST);
+
+
+    }
+    @Test
+    void creatMonitor_return400_whenUrlIsIncorrect(){
+        assertThat(mvc.post().uri("/api/monitors").contentType(String.valueOf(MediaType.APPLICATION_JSON)).content("""
+                {
+                "name":"Facebook",
+                "url":"www.facebook.com",
+                "checkIntervalSeconds":120
+                }""")).hasStatus(HttpStatus.BAD_REQUEST);
+
+    }
+    @Test
+    void creatMonitor_return400_whenIntSecIsIncorrect(){
+        assertThat(mvc.post().uri("/api/monitors").contentType(String.valueOf(MediaType.APPLICATION_JSON)).content("""
+                {
+                "name":"Facebook",
+                "url":"https://facebook.com",
+                "checkIntervalSeconds":"abc"
+                }""")).hasStatus(HttpStatus.BAD_REQUEST);
+
+    }
+    @Test
+    void creatMonitor_return400_whenIntSecIsSmall(){
+        assertThat(mvc.post().uri("/api/monitors").contentType(String.valueOf(MediaType.APPLICATION_JSON)).content("""
+                {
+                "name":"Facebook",
+                "url":"https://facebook.com",
+                "checkIntervalSeconds":0
+                }""")).hasStatus(HttpStatus.BAD_REQUEST);
 
     }
     @Test
@@ -178,6 +220,22 @@ public class MonitorControllerTest {
     }
 
     @Test
+    void updateMonitor_returns404x_whenIdNotFound(){
+        when(monitorService.updateMonitor(eq(11L), any(MonitorRequest.class)))
+                .thenThrow(new MonitorNotFoundException(11L));
+        assertThat(mvc.put().uri("/api/monitors/11")
+                .contentType(String.valueOf(MediaType.APPLICATION_JSON))
+                .content("""
+                    {
+                        "name": "Google Updated",
+                        "url": "https://google.com",
+                        "checkIntervalSeconds": 120
+                    }"""))
+                .hasStatus(HttpStatus.NOT_FOUND);
+        verify(monitorService).updateMonitor(eq(11L), any(MonitorRequest.class));
+    }
+
+    @Test
     void updateMonitor_returns400_whenNameIsBlank(){
         assertThat(mvc.put().uri("/api/monitors/1").contentType(String.valueOf(MediaType.APPLICATION_JSON)).content("""
               
@@ -188,6 +246,7 @@ public class MonitorControllerTest {
                 }""")).hasStatus(HttpStatus.BAD_REQUEST);
         verifyNoInteractions(monitorService)    ;
     }
+
 
     @Test
     void deleteMonitor_return204_whenMonitorDoesExist(){
