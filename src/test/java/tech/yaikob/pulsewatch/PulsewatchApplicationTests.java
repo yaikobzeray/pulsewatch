@@ -30,10 +30,6 @@ class PulsewatchApplicationTests {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Test
-	void contextLoads() {
-	}
-
 	@Test
 	void monitorLifecycle() throws Exception{
 //		Create Monitor
