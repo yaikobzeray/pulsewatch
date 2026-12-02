@@ -1,6 +1,7 @@
 package tech.yaikob.pulsewatch.monitor;
 
 import org.assertj.core.util.Arrays;
+import org.junit.jupiter.api.TestTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import org.junit.jupiter.api.Test;
@@ -14,7 +15,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.List;
 
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 
 @DataJpaTest
@@ -119,4 +120,48 @@ public class MonitorRepositoryTest {
 
         assertThat(count).isZero();
     }
+    @Test
+    void findDueMonitors_returnsOnlyActiveMonitorsThatAreDue() {
+//        we have to test 4 types of situations
+//        1. Never checked - should be checked
+        // 2. Checked 10 seconds ago — not due
+        // 3. Checked 120 seconds ago — should be due
+        // 4. Inactive — should not be due
+
+        Monitor neverChecked = createMonitor("Never Checked", true);
+
+        Monitor recentlyChecked = createMonitor("Recently Checked", true);
+
+        Monitor overdue = createMonitor("Overdue", true);
+
+        Monitor inactive = createMonitor("Inactive", false);
+
+        jdbcTemplate.update("""
+        INSERT INTO check_result
+            (checked_at, success, http_status_code, response_time_ms, monitor_id)
+        VALUES
+            (CURRENT_TIMESTAMP - INTERVAL '10 seconds', TRUE, 200, 100, ?),
+            (CURRENT_TIMESTAMP - INTERVAL '120 seconds', TRUE, 200, 100, ?)
+        """, recentlyChecked.getId(), overdue.getId());
+
+        List<Monitor> dueMonitors = monitorRepository.findDueMonitors();
+
+        assertThat(dueMonitors)
+                .extracting(Monitor::getId)
+                .containsExactlyInAnyOrder(
+                        neverChecked.getId(),
+                        overdue.getId()
+                );
+    }
+    private Monitor createMonitor(String name, boolean active) {
+        Monitor monitor = new Monitor();
+        monitor.setName(name);
+        monitor.setUrl("https://example.com");
+        monitor.setCheckIntervalSeconds(60);
+        monitor.setActive(active);
+
+        return monitorRepository.saveAndFlush(monitor);
+    }
 }
+
+

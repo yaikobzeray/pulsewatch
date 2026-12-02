@@ -65,6 +65,6 @@ public class HealthCheckService {
                 savedResult.getHttpStatusCode(),
                 savedResult.getResponseTimeMs(),
                 savedResult.getCheckedAt()
-                );
+        );
     }
 }
