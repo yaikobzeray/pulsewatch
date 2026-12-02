@@ -1,0 +1,201 @@
+[1mdiff --git a/src/main/java/tech/yaikob/pulsewatch/PulsewatchApplication.java b/src/main/java/tech/yaikob/pulsewatch/PulsewatchApplication.java[m
+[1mindex 9d7e4ce..204b636 100644[m
+[1m--- a/src/main/java/tech/yaikob/pulsewatch/PulsewatchApplication.java[m
+[1m+++ b/src/main/java/tech/yaikob/pulsewatch/PulsewatchApplication.java[m
+[36m@@ -2,7 +2,10 @@[m [mpackage tech.yaikob.pulsewatch;[m
+ [m
+ import org.springframework.boot.SpringApplication;[m
+ import org.springframework.boot.autoconfigure.SpringBootApplication;[m
+[32m+[m[32mimport org.springframework.scheduling.annotation.EnableScheduling;[m
+[32m+[m
+ @SpringBootApplication[m
+[32m+[m[32m@EnableScheduling[m
+ public class PulsewatchApplication {[m
+ [m
+ 	public static void main(String[] args) {[m
+[1mdiff --git a/src/main/java/tech/yaikob/pulsewatch/healthcheck/HealthCheckService.java b/src/main/java/tech/yaikob/pulsewatch/healthcheck/HealthCheckService.java[m
+[1mindex 05e77bf..90738c7 100644[m
+[1m--- a/src/main/java/tech/yaikob/pulsewatch/healthcheck/HealthCheckService.java[m
+[1m+++ b/src/main/java/tech/yaikob/pulsewatch/healthcheck/HealthCheckService.java[m
+[36m@@ -65,6 +65,6 @@[m [mpublic class HealthCheckService {[m
+                 savedResult.getHttpStatusCode(),[m
+                 savedResult.getResponseTimeMs(),[m
+                 savedResult.getCheckedAt()[m
+[31m-                );[m
+[32m+[m[32m        );[m
+     }[m
+ }[m
+[1mdiff --git a/src/main/java/tech/yaikob/pulsewatch/monitor/MonitorRepository.java b/src/main/java/tech/yaikob/pulsewatch/monitor/MonitorRepository.java[m
+[1mindex 8e8e3f3..70cd96e 100644[m
+[1m--- a/src/main/java/tech/yaikob/pulsewatch/monitor/MonitorRepository.java[m
+[1m+++ b/src/main/java/tech/yaikob/pulsewatch/monitor/MonitorRepository.java[m
+[36m@@ -3,8 +3,25 @@[m [mpackage tech.yaikob.pulsewatch.monitor;[m
+ import java.util.List;[m
+ [m
+ import org.springframework.data.jpa.repository.JpaRepository;[m
+[32m+[m[32mimport org.springframework.data.jpa.repository.Query;[m
+ [m
+ public interface MonitorRepository extends JpaRepository<Monitor, Long> {[m
+     List<Monitor> findByActiveTrue();[m
+[32m+[m[32m    @Query(value = """[m
+[32m+[m[32m    SELECT m.*[m
+[32m+[m[32m    FROM monitor m[m
+[32m+[m[32m    LEFT JOIN ([m
+[32m+[m[32m        SELECT monitor_id, MAX(checked_at) AS last_checked_at[m
+[32m+[m[32m        FROM check_result[m
+[32m+[m[32m        GROUP BY monitor_id[m
+[32m+[m[32m    ) latest_check ON latest_check.monitor_id = m.id[m
+[32m+[m[32m    WHERE m.active = true[m
+[32m+[m[32m      AND ([m
+[32m+[m[32m          latest_check.last_checked_at IS NULL[m
+[32m+[m[32m          OR latest_check.last_checked_at <=[m
+[32m+[m[32m             CURRENT_TIMESTAMP - make_interval(secs => m.check_interval_seconds)[m
+[32m+[m[32m      )[m
+[32m+[m[32m    """, nativeQuery = true)[m
+[32m+[m[32m    List<Monitor> findDueMonitors();[m
+     [m
+ }[m
+[1mdiff --git a/src/main/java/tech/yaikob/pulsewatch/scheduler/MonitorScheduler.java b/src/main/java/tech/yaikob/pulsewatch/scheduler/MonitorScheduler.java[m
+[1mindex b6b6578..de4d84f 100644[m
+[1m--- a/src/main/java/tech/yaikob/pulsewatch/scheduler/MonitorScheduler.java[m
+[1m+++ b/src/main/java/tech/yaikob/pulsewatch/scheduler/MonitorScheduler.java[m
+[36m@@ -1,4 +1,43 @@[m
+ package tech.yaikob.pulsewatch.scheduler;[m
+ [m
+[32m+[m[32mimport org.slf4j.Logger;[m
+[32m+[m[32mimport org.slf4j.LoggerFactory;[m
+[32m+[m[32mimport org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;[m
+[32m+[m[32mimport org.springframework.scheduling.annotation.Scheduled;[m
+[32m+[m[32mimport org.springframework.stereotype.Component;[m
+[32m+[m[32mimport tech.yaikob.pulsewatch.healthcheck.HealthCheckService;[m
+[32m+[m[32mimport tech.yaikob.pulsewatch.monitor.Monitor;[m
+[32m+[m[32mimport tech.yaikob.pulsewatch.monitor.MonitorRepository;[m
+[32m+[m
+[32m+[m[32m@Component[m
+[32m+[m[32m@ConditionalOnProperty([m
+[32m+[m[32m        name = "pulsewatch.scheduler.enabled",[m
+[32m+[m[32m        havingValue = "true",[m
+[32m+[m[32m        matchIfMissing = true[m
+[32m+[m[32m)[m
+ public class MonitorScheduler {[m
+[32m+[m[32m    private static final Logger log = LoggerFactory.getLogger(MonitorScheduler.class);[m
+[32m+[m[32m    private final MonitorRepository monitorRepository;[m
+[32m+[m[32m    private final HealthCheckService healthCheckService;[m
+[32m+[m
+[32m+[m[32m    public MonitorScheduler([m
+[32m+[m[32m            MonitorRepository monitorRepository,[m
+[32m+[m[32m            HealthCheckService healthCheckService[m
+[32m+[m[32m    ) {[m
+[32m+[m[32m        this.monitorRepository = monitorRepository;[m
+[32m+[m[32m        this.healthCheckService = healthCheckService;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    @Scheduled(fixedDelayString = "${pulsewatch.scheduler.fixed-delay:5000}")[m
+[32m+[m[32m    public void checkDueMonitors(){[m
+[32m+[m[32m        for (Monitor monitor : monitorRepository.findDueMonitors()) {[m
+[32m+[m[32m            try {[m
+[32m+[m[32m                healthCheckService.checkNow(monitor.getId());[m
+[32m+[m[32m            } catch (Exception ex) {[m
+[32m+[m[32m                log.error("Scheduled check failed for monitor {}", monitor.getId(), ex);[m
+[32m+[m[32m            }[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m
+ }[m
+[1mdiff --git a/src/main/resources/application.properties b/src/main/resources/application.properties[m
+[1mindex 3d37b19..1a5a035 100644[m
+[1m--- a/src/main/resources/application.properties[m
+[1m+++ b/src/main/resources/application.properties[m
+[36m@@ -3,4 +3,6 @@[m [mspring.jpa.hibernate.ddl-auto=validate[m
+ spring.jpa.open-in-view=false[m
+ spring.mvc.problemdetails.enabled=true[m
+ spring.http.clients.connect-timeout=2s[m
+[31m-spring.http.clients.read-timeout=5s[m
+\ No newline at end of file[m
+[32m+[m[32mspring.http.clients.read-timeout=5s[m
+[32m+[m[32mpulsewatch.scheduler.enabled=true[m
+[32m+[m[32mpulsewatch.scheduler.fixed-delay=5000[m
+[1mdiff --git a/src/test/java/tech/yaikob/pulsewatch/PulsewatchApplicationTests.java b/src/test/java/tech/yaikob/pulsewatch/PulsewatchApplicationTests.java[m
+[1mindex 4bf8e05..d390cde 100644[m
+[1m--- a/src/test/java/tech/yaikob/pulsewatch/PulsewatchApplicationTests.java[m
+[1m+++ b/src/test/java/tech/yaikob/pulsewatch/PulsewatchApplicationTests.java[m
+[36m@@ -17,7 +17,7 @@[m [mimport static org.springframework.test.web.servlet.request.MockMvcRequestBuilder[m
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;[m
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;[m
+ [m
+[31m-@SpringBootTest[m
+[32m+[m[32m@SpringBootTest(properties = "pulsewatch.scheduler.enabled=false")[m
+ @AutoConfigureMockMvc[m
+ @Testcontainers[m
+ class PulsewatchApplicationTests {[m
+[1mdiff --git a/src/test/java/tech/yaikob/pulsewatch/monitor/MonitorRepositoryTest.java b/src/test/java/tech/yaikob/pulsewatch/monitor/MonitorRepositoryTest.java[m
+[1mindex 3792fc1..dcc869e 100644[m
+[1m--- a/src/test/java/tech/yaikob/pulsewatch/monitor/MonitorRepositoryTest.java[m
+[1m+++ b/src/test/java/tech/yaikob/pulsewatch/monitor/MonitorRepositoryTest.java[m
+[36m@@ -1,6 +1,7 @@[m
+ package tech.yaikob.pulsewatch.monitor;[m
+ [m
+ import org.assertj.core.util.Arrays;[m
+[32m+[m[32mimport org.junit.jupiter.api.TestTemplate;[m
+ import org.springframework.jdbc.core.JdbcTemplate;[m
+ [m
+ import org.junit.jupiter.api.Test;[m
+[36m@@ -14,7 +15,7 @@[m [mimport org.testcontainers.postgresql.PostgreSQLContainer;[m
+ [m
+ import java.util.List;[m
+ [m
+[31m-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;[m
+[32m+[m[32mimport static org.assertj.core.api.Assertions.assertThat;[m
+ import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;[m
+ [m
+ @DataJpaTest[m
+[36m@@ -119,4 +120,48 @@[m [mpublic class MonitorRepositoryTest {[m
+ [m
+         assertThat(count).isZero();[m
+     }[m
+[32m+[m[32m    @Test[m
+[32m+[m[32m    void findDueMonitors_returnsOnlyActiveMonitorsThatAreDue() {[m
+[32m+[m[32m//        we have to test 4 types of situations[m
+[32m+[m[32m//        1. Never checked - should be checked[m
+[32m+[m[32m        // 2. Checked 10 seconds ago — not due[m
+[32m+[m[32m        // 3. Checked 120 seconds ago — should be due[m
+[32m+[m[32m        // 4. Inactive — should not be due[m
+[32m+[m
+[32m+[m[32m        Monitor neverChecked = createMonitor("Never Checked", true);[m
+[32m+[m
+[32m+[m[32m        Monitor recentlyChecked = createMonitor("Recently Checked", true);[m
+[32m+[m
+[32m+[m[32m        Monitor overdue = createMonitor("Overdue", true);[m
+[32m+[m
+[32m+[m[32m        Monitor inactive = createMonitor("Inactive", false);[m
+[32m+[m
+[32m+[m[32m        jdbcTemplate.update("""[m
+[32m+[m[32m        INSERT INTO check_result[m
+[32m+[m[32m            (checked_at, success, http_status_code, response_time_ms, monitor_id)[m
+[32m+[m[32m        VALUES[m
+[32m+[m[32m            (CURRENT_TIMESTAMP - INTERVAL '10 seconds', TRUE, 200, 100, ?),[m
+[32m+[m[32m            (CURRENT_TIMESTAMP - INTERVAL '120 seconds', TRUE, 200, 100, ?)[m
+[32m+[m[32m        """, recentlyChecked.getId(), overdue.getId());[m
+[32m+[m
+[32m+[m[32m        List<Monitor> dueMonitors = monitorRepository.findDueMonitors();[m
+[32m+[m
+[32m+[m[32m        assertThat(dueMonitors)[m
+[32m+[m[32m                .extracting(Monitor::getId)[m
+[32m+[m[32m                .containsExactlyInAnyOrder([m
+[32m+[m[32m                        neverChecked.getId(),[m
+[32m+[m[32m                        overdue.getId()[m
+[32m+[m[32m                );[m
+[32m+[m[32m    }[m
+[32m+[m[32m    private Monitor createMonitor(String name, boolean active) {[m
+[32m+[m[32m        Monitor monitor = new Monitor();[m
+[32m+[m[32m        monitor.setName(name);[m
+[32m+[m[32m        monitor.setUrl("https://example.com");[m
+[32m+[m[32m        monitor.setCheckIntervalSeconds(60);[m
+[32m+[m[32m        monitor.setActive(active);[m
+[32m+[m
+[32m+[m[32m        return monitorRepository.saveAndFlush(monitor);[m
+[32m+[m[32m    }[m
+ }[m
+[41m+[m
+[41m+[m
