@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tech.yaikob.pulsewatch.user.EmailAlreadyExistsException;
 
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -66,5 +67,13 @@ public class GlobalExceptionHandler {
         problemDetail.setDetail("Failed to read request");
         return problemDetail;
 
+    }
+
+    @ExceptionHandler(EmailAlreadyExistsException.class)
+    public ProblemDetail handleEmailAlreadyExists(EmailAlreadyExistsException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problemDetail.setTitle("Email Already Exists");
+        problemDetail.setDetail(ex.getMessage());
+        return problemDetail;
     }
 }
