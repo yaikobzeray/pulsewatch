@@ -1,4 +1,3 @@
-
 ![PulseWatch CI](https://github.com/yaikobzeray/pulsewatch/actions/workflows/ci.yml/badge.svg)
 
 # PulseWatch
@@ -18,12 +17,14 @@ A REST API for managing website and API availability monitors, built with Java a
 - Automatically schedule health checks for active monitors.
 - Track HTTP status codes, response times, and check results.
 - Persist health-check history in PostgreSQL.
-- Test repository, service, controller, and application integration layers.
+- Register users and authenticate using JWT.
+- Protect API endpoints using stateless JWT authentication.
+- Test repository, service, controller, security, and application integration layers.
 - Run automated tests through GitHub Actions CI.
 
 ## Tech stack
 
-Java 21 · Spring Boot 4 · Spring MVC · Spring Data JPA · Spring RestClient · PostgreSQL 17 · Flyway · Maven · Docker · Docker Compose · JUnit 6 · Mockito · Testcontainers · GitHub Actions
+Java 21 · Spring Boot 4 · Spring MVC · Spring Security · OAuth2 Resource Server · Spring Data JPA · Spring RestClient · PostgreSQL 17 · Flyway · Maven · Docker · Docker Compose · JUnit 6 · Mockito · Testcontainers · GitHub Actions
 
 ## Run it locally
 
@@ -48,33 +49,56 @@ Copy the example environment file:
 cp .env.example .env
 ```
 
+Make sure your `.env` contains a valid `PULSEWATCH_JWT_SECRET` value.
+
 ### 3. Start the application
 
+Load the environment variables and start Spring Boot:
+
 ```bash
+set -a
+source .env
+set +a
+
 ./mvnw spring-boot:run
 ```
 
 Docker Compose is used to start PostgreSQL automatically during local development.
 
-### 4. Verify it works
+### 4. Register a user
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"user@example.com","password":"StrongPassword123!"}'
+```
+
+### 5. Log in
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"user@example.com","password":"StrongPassword123!"}'
+```
+
+The response contains an access token.
+
+### 6. Access protected endpoints
+
+Include the access token in the `Authorization` header:
+
+```bash
+curl -i http://localhost:8080/api/monitors \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+Access tokens expire after 3600 seconds (1 hour).
+
+### 7. Verify it works
 
 The application runs at:
 
 `http://localhost:8080`
-
-Create a monitor:
-
-```bash
-curl -i -X POST http://localhost:8080/api/monitors \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Example","url":"https://example.com","checkIntervalSeconds":60}'
-```
-
-Retrieve all monitors:
-
-```bash
-curl http://localhost:8080/api/monitors
-```
 
 You can test the API using IntelliJ HTTP Client, curl, or Postman.
 
@@ -92,6 +116,8 @@ You can also run the complete application and PostgreSQL database using Docker C
 ```bash
 cp .env.example .env
 ```
+
+Ensure `.env` contains a valid `PULSEWATCH_JWT_SECRET`.
 
 ### 2. Build the application JAR
 
@@ -111,7 +137,7 @@ Docker Compose starts PostgreSQL and PulseWatch. The application waits until Pos
 
 ### 4. Access the API
 
-`http://localhost:8080/api/monitors`
+`http://localhost:8080`
 
 ### 5. Stop the application
 
@@ -121,17 +147,33 @@ docker compose -f compose.app.yaml down
 
 The PostgreSQL data volume is preserved when containers are stopped.
 
+## Authentication
+
+PulseWatch uses stateless JWT-based authentication.
+
+| Method | Path | Description | Access |
+|---|---|---|---|
+| POST | `/api/auth/register` | Register a new user | Public |
+| POST | `/api/auth/login` | Authenticate and receive a JWT | Public |
+| GET | `/api/auth/me` | Retrieve the authenticated user's details | Authenticated |
+
+All endpoints except registration and login require a valid Bearer token.
+
+Unauthenticated requests receive `401 Unauthorized` responses using the `application/problem+json` media type.
+
 ## API
 
 | Method | Path | Description | Response |
 |---|---|---|---|
-| POST | `/api/monitors` | Create a monitor | 201, 400 |
-| GET | `/api/monitors` | Retrieve all monitors | 200 |
-| GET | `/api/monitors/{id}` | Retrieve a monitor by ID | 200, 404 |
-| GET | `/api/monitors/active` | Retrieve active monitors | 200 |
-| PUT | `/api/monitors/{id}` | Update an existing monitor | 200, 400, 404 |
-| DELETE | `/api/monitors/{id}` | Delete a monitor | 204, 404 |
-| POST | `/api/monitors/{id}/check` | Perform a manual health check | 200, 404 |
+| POST | `/api/monitors` | Create a monitor | 201, 400, 401 |
+| GET | `/api/monitors` | Retrieve all monitors | 200, 401 |
+| GET | `/api/monitors/{id}` | Retrieve a monitor by ID | 200, 401, 404 |
+| GET | `/api/monitors/active` | Retrieve active monitors | 200, 401 |
+| PUT | `/api/monitors/{id}` | Update an existing monitor | 200, 400, 401, 404 |
+| DELETE | `/api/monitors/{id}` | Delete a monitor | 204, 401, 404 |
+| POST | `/api/monitors/{id}/check` | Perform a manual health check | 200, 401, 404 |
+
+All monitor endpoints require authentication.
 
 ## Health checks
 
@@ -158,6 +200,7 @@ Test coverage includes:
 - Controller tests using MockMvc.
 - Repository tests against PostgreSQL.
 - Full application integration tests.
+- JWT authentication and authorization tests.
 - Request validation and error handling.
 - Database constraints and cascading deletes.
 
@@ -165,7 +208,7 @@ Test coverage includes:
 
 - [ ] Incident detection after consecutive failures.
 - [ ] Incident management and notifications.
-- [ ] JWT authentication and authorization.
+- [x] JWT authentication and API protection.
 - [ ] Kafka event processing.
 - [ ] Actuator metrics and observability.
 - [ ] AI-powered monitoring assistant using historical check data.
