@@ -14,10 +14,15 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = "pulsewatch.scheduler.enabled=false")
+import org.springframework.http.HttpHeaders;
+
+
+@SpringBootTest(properties = {
+		"pulsewatch.scheduler.enabled=false",
+		"pulsewatch.jwt.secret=VGhpc0lzQVRlc3RTZWNyZXRLZXlGb3JQdWxzZVdhdGNoMTIzNDU2"
+})
 @AutoConfigureMockMvc
 @Testcontainers
 class PulsewatchApplicationTests {
@@ -30,10 +35,43 @@ class PulsewatchApplicationTests {
     @Autowired
     private ObjectMapper objectMapper;
 
+	private String registerAndLogin() throws Exception{
+		String email = "integration@example.com";
+		String password = "TestPassword123!";
+
+		// Register
+		mockMvc.perform(post("/api/auth/register")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+                            {
+                              "email": "%s",
+                              "password": "%s"
+                            }
+                            """.formatted(email, password)))
+				.andExpect(status().isCreated());
+		// Login
+		MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+                            {
+                              "email": "%s",
+                              "password": "%s"
+                            }
+                            """.formatted(email, password)))
+				.andExpect(status().isOk())
+				.andReturn();
+
+		return objectMapper.readTree(
+				loginResult.getResponse().getContentAsString()
+		).get("accessToken").asString();
+	}
+
 	@Test
 	void monitorLifecycle() throws Exception{
+		String token = registerAndLogin();
 //		Create Monitor
 		MvcResult result = mockMvc.perform(post("/api/monitors")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
                 {
@@ -51,7 +89,8 @@ class PulsewatchApplicationTests {
 		long monitorId = objectMapper.readTree(responseBody).get("id").asLong();
 
 //		Get monitor by id
-		mockMvc.perform(get("/api/monitors/{id}",monitorId))
+		mockMvc.perform(get("/api/monitors/{id}",monitorId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(monitorId))
 				.andExpect(jsonPath("$.name").value("Google"))
@@ -59,6 +98,7 @@ class PulsewatchApplicationTests {
 
 //      Update monitor
 		mockMvc.perform(put("/api/monitors/{id}", monitorId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
                         {
@@ -73,18 +113,22 @@ class PulsewatchApplicationTests {
 				.andExpect(jsonPath("$.checkIntervalSeconds").value(120));
 
 //        Get all monitors
-		mockMvc.perform(get("/api/monitors"))
+		mockMvc.perform(get("/api/monitors")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[0].id").value(monitorId))
 				.andExpect(jsonPath("$[0].name").value("Google Updated"));
 //		Delete monitor
-		mockMvc.perform(delete("/api/monitors/{id}", monitorId))
+		mockMvc.perform(delete("/api/monitors/{id}", monitorId)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isNoContent());
 //		verify delete
-		mockMvc.perform(get("/api/monitors/{id}", monitorId))
+		mockMvc.perform(get("/api/monitors/{id}", monitorId)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isNotFound());
 //invalid post return 400
 		mockMvc.perform(post("/api/monitors")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
                         {
@@ -97,8 +141,28 @@ class PulsewatchApplicationTests {
 				.andExpect(jsonPath("$.title").value("Validation Failed"));
 
 	}
+	@Test
+	void shouldReturn401WhenAccessingMonitorsWithoutToken() throws Exception {
+		mockMvc.perform(get("/api/monitors"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentTypeCompatibleWith(
+						MediaType.APPLICATION_PROBLEM_JSON
+				))
+				.andExpect(jsonPath("$.status").value(401))
+				.andExpect(jsonPath("$.title").value("Unauthorized"));
+	}
 
-
+	@Test
+	void shouldReturn401WhenAccessingMonitorsWithInvalidToken() throws Exception {
+		mockMvc.perform(get("/api/monitors")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer garbage-token"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentTypeCompatibleWith(
+						MediaType.APPLICATION_PROBLEM_JSON
+				))
+				.andExpect(jsonPath("$.status").value(401))
+				.andExpect(jsonPath("$.title").value("Unauthorized"));
+	}
 
 
 }
