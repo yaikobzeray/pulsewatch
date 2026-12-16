@@ -30,8 +30,12 @@ public class Monitor {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "owner_id", nullable = false)
+    private Long ownerId;
+
     @Column (name = "created_at", nullable = false)
     private Instant createdAt;
+
 
     protected Monitor(){
         // REQUIRED BY JPA
@@ -51,20 +55,6 @@ public class Monitor {
     }
 
 //    // getters
-//    public Long getId() {
-//        return id;
-//    }
-//      public String getName() {
-//        return name;
-//    }
-//
-//    public String getUrl() {
-//        return url;
-//    }
-//
-//    public int getCheckIntervalSeconds() {
-//        return checkIntervalSeconds;
-//    }
 
     public Long getId() {
         return id;
@@ -88,6 +78,10 @@ public class Monitor {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Long getOwnerId() {
+        return ownerId;
     }
 
 
@@ -117,5 +111,7 @@ public class Monitor {
         this.createdAt = createdAt;
     }
 
-    
+    public void setOwnerId(Long ownerId) {
+        this.ownerId = ownerId;
+    }
 }

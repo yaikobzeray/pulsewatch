@@ -35,8 +35,7 @@ class PulsewatchApplicationTests {
     @Autowired
     private ObjectMapper objectMapper;
 
-	private String registerAndLogin() throws Exception{
-		String email = "integration@example.com";
+	private String registerAndLogin(String email) throws Exception{
 		String password = "TestPassword123!";
 
 		// Register
@@ -67,8 +66,66 @@ class PulsewatchApplicationTests {
 	}
 
 	@Test
+	void usersCanOnlyAccessTheirOwnMonitors() throws Exception {
+
+		String userAToken = registerAndLogin("user-a@example.com");
+		String userBToken = registerAndLogin("user-b@example.com");
+
+		// User A creates a monitor
+		MvcResult createResult = mockMvc.perform(post("/api/monitors")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+                        {
+                          "name": "User A Monitor",
+                          "url": "https://google.com",
+                          "checkIntervalSeconds": 60
+                        }
+                        """))
+				.andExpect(status().isCreated())
+				.andReturn();
+
+		long monitorId = objectMapper.readTree(
+				createResult.getResponse().getContentAsString()
+		).get("id").asLong();
+
+		// User A can access their monitor
+		mockMvc.perform(get("/api/monitors/{id}", monitorId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken))
+				.andExpect(status().isOk());
+
+		// User B cannot access User A's monitor
+		mockMvc.perform(get("/api/monitors/{id}", monitorId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + userBToken))
+				.andExpect(status().isNotFound());
+
+		// User B cannot update User A's monitor
+		mockMvc.perform(put("/api/monitors/{id}", monitorId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + userBToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+                        {
+                          "name": "Hijacked Monitor",
+                          "url": "https://google.com",
+                          "checkIntervalSeconds": 120
+                        }
+                        """))
+				.andExpect(status().isNotFound());
+
+		// User B cannot delete User A's monitor
+		mockMvc.perform(delete("/api/monitors/{id}", monitorId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + userBToken))
+						.andExpect(status().isNotFound());
+
+		// User A's monitor still exists
+		mockMvc.perform(get("/api/monitors/{id}", monitorId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + userAToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.name").value("User A Monitor"));
+	}
+	@Test
 	void monitorLifecycle() throws Exception{
-		String token = registerAndLogin();
+		String token = registerAndLogin("integration@example.com");
 //		Create Monitor
 		MvcResult result = mockMvc.perform(post("/api/monitors")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)

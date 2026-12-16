@@ -27,29 +27,58 @@ public class HealthCheckService {
         this.restClient = restClient;
     }
 
-    public HealthCheckResponse checkNow(Long monitorId){
+    // Manual check: verify ownership
+    public HealthCheckResponse checkNow(Long monitorId, Long ownerId) {
+        var monitor = monitorRepository.findByIdAndOwnerId(monitorId, ownerId)
+                .orElseThrow(() -> new MonitorNotFoundException(monitorId));
+
+        return performCheck(monitor);
+    }
+
+    // Scheduled check: scheduler can check any user's monitor
+    public HealthCheckResponse checkNow(Long monitorId) {
         var monitor = monitorRepository.findById(monitorId)
-                .orElseThrow(()-> new MonitorNotFoundException(monitorId));
+                .orElseThrow(() -> new MonitorNotFoundException(monitorId));
+
+        return performCheck(monitor);
+    }
+
+    // Shared implementation
+    private HealthCheckResponse performCheck(
+            tech.yaikob.pulsewatch.monitor.Monitor monitor) {
+
+        Long monitorId = monitor.getId();
+
         long startTime = System.nanoTime();
         Integer statusCode = null;
-        try {
 
-         statusCode = restClient.get()
-                .uri(monitor.getUrl())
-                .retrieve()
-                .onStatus(
-                        status -> status.is4xxClientError() || status.is5xxServerError(),
-                        (request, response) -> {}
-                )
-                .toBodilessEntity()
-                .getStatusCode()
-                .value();
+        try {
+            statusCode = restClient.get()
+                    .uri(monitor.getUrl())
+                    .retrieve()
+                    .onStatus(
+                            status -> status.is4xxClientError()
+                                    || status.is5xxServerError(),
+                            (request, response) -> {}
+                    )
+                    .toBodilessEntity()
+                    .getStatusCode()
+                    .value();
+
         } catch (RestClientException e) {
-            log.warn("Health check failed for monitor {}: {}", monitorId, e.getMessage());
+            log.warn("Health check failed for monitor {}: {}",
+                    monitorId, e.getMessage());
         }
-        long responseTimeMs = (System.nanoTime() - startTime)/1_000_000;
-        boolean success = statusCode != null && statusCode >= 200 && statusCode < 300;
+
+        long responseTimeMs =
+                (System.nanoTime() - startTime) / 1_000_000;
+
+        boolean success = statusCode != null
+                && statusCode >= 200
+                && statusCode < 300;
+
         Instant checkedAt = Instant.now();
+
         CheckResult checkResult = new CheckResult(
                 success,
                 statusCode,
@@ -57,7 +86,9 @@ public class HealthCheckService {
                 checkedAt,
                 monitorId
         );
+
         CheckResult savedResult = checkResultRepository.save(checkResult);
+
         return new HealthCheckResponse(
                 savedResult.getId(),
                 savedResult.getMonitorId(),
