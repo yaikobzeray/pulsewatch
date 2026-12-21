@@ -19,6 +19,9 @@ A REST API for managing website and API availability monitors, built with Java a
 - Persist health-check history in PostgreSQL.
 - Register users and authenticate using JWT.
 - Protect API endpoints using stateless JWT authentication.
+- Validate monitor targets to prevent requests to private and internal network addresses.
+- Validate monitor destinations immediately before outbound health-check requests.
+- Disable automatic HTTP redirects to prevent redirect-based SSRF bypasses.
 - Test repository, service, controller, security, and application integration layers.
 - Run automated tests through GitHub Actions CI.
 
@@ -183,6 +186,54 @@ PulseWatch supports both manual and scheduled health checks.
 - Scheduled checks automatically process active monitors when they are due.
 - Each check records its result, HTTP status code, response time, and timestamp.
 - Check history is stored in PostgreSQL.
+- Monitor destinations are validated immediately before each outbound request.
+- Automatic HTTP redirects are disabled.
+
+## Security
+
+### Server-Side Request Forgery (SSRF) protection
+
+PulseWatch validates monitor URLs to reduce the risk of Server-Side Request Forgery (SSRF).
+
+The following protections are implemented:
+
+- Only absolute HTTP and HTTPS URLs are accepted.
+- URLs containing embedded credentials are rejected.
+- Invalid ports and malformed URLs are rejected.
+- Private, loopback, link-local, multicast, and other non-public IP addresses are blocked by default.
+- All resolved DNS addresses are checked. A hostname is rejected if any resolved address is blocked.
+- Monitor destinations are validated again immediately before health checks.
+- Automatic HTTP redirects are disabled, preventing redirects from silently reaching unvalidated destinations.
+- Blocked targets produce failed health-check results without making the outbound HTTP request.
+
+### Local development
+
+Private targets are disabled by default:
+
+```properties
+pulsewatch.checks.allow-private-targets=false
+```
+
+For local development, the `local` Spring profile enables private targets:
+
+```properties
+pulsewatch.checks.allow-private-targets=true
+```
+
+Only enable this setting in trusted local development environments. Do not enable it in production.
+
+### Remaining limitations and deployment considerations
+
+DNS validation and the subsequent HTTP connection are separate operations. A DNS response could change between validation and connection, creating a DNS rebinding or time-of-check-to-time-of-use (TOCTOU) risk.
+
+For production deployments, enforce outbound network restrictions at the infrastructure level:
+
+- Block access to loopback, private, link-local, and internal network ranges.
+- Explicitly block cloud metadata endpoints.
+- Restrict outbound traffic to approved destinations where practical.
+- Do not rely exclusively on application-level DNS validation.
+
+These network controls provide an additional layer of protection beyond URL validation.
 
 ## Tests
 
@@ -202,6 +253,7 @@ Test coverage includes:
 - Full application integration tests.
 - JWT authentication and authorization tests.
 - Request validation and error handling.
+- SSRF monitor-target validation.
 - Database constraints and cascading deletes.
 
 ## Roadmap
