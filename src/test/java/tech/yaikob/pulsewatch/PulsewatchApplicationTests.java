@@ -221,5 +221,18 @@ class PulsewatchApplicationTests {
 				.andExpect(jsonPath("$.title").value("Unauthorized"));
 	}
 
+	@Test
+	void actuatorHealthShouldBePublic() throws Exception{
+		mockMvc.perform(get("/actuator/health"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("UP"));
+	}
+
+	@Test
+	void otherActuatorEndpointsShouldRequireAuthentication() throws Exception{
+		mockMvc.perform(get("/actuator/env"))
+				.andExpect(status().isUnauthorized());
+	}
+
 
 }
