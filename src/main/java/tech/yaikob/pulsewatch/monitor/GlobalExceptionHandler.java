@@ -15,6 +15,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tech.yaikob.pulsewatch.user.EmailAlreadyExistsException;
+import tech.yaikob.pulsewatch.user.InvalidCredentialsException;
 
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -33,6 +34,18 @@ public class GlobalExceptionHandler {
         errors.put(error.getField(),error.getDefaultMessage());
         }
         problemDetail.setProperty("errors", errors);
+        return problemDetail;
+    }
+    @ExceptionHandler(InvalidMonitorTargetException.class)
+    public ProblemDetail handleInvalidMonitorTarget(
+            InvalidMonitorTargetException ex
+    ) {
+        ProblemDetail problemDetail =
+                ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+
+        problemDetail.setTitle("Invalid Monitor Target");
+        problemDetail.setDetail(ex.getMessage());
+
         return problemDetail;
     }
 
@@ -73,6 +86,14 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleEmailAlreadyExists(EmailAlreadyExistsException ex) {
         ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
         problemDetail.setTitle("Email Already Exists");
+        problemDetail.setDetail(ex.getMessage());
+        return problemDetail;
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ProblemDetail handleInvalidCredentials(InvalidCredentialsException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.UNAUTHORIZED);
+        problemDetail.setTitle("Unauthorized");
         problemDetail.setDetail(ex.getMessage());
         return problemDetail;
     }

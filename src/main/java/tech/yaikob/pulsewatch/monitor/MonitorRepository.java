@@ -1,12 +1,15 @@
 package tech.yaikob.pulsewatch.monitor;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 public interface MonitorRepository extends JpaRepository<Monitor, Long> {
-    List<Monitor> findByActiveTrue();
+    List<Monitor> findAllByOwnerId(Long ownerId);
+    List<Monitor> findByOwnerIdAndActiveTrue(Long ownerId);
+    Optional<Monitor> findByIdAndOwnerId(Long id, Long ownerId);
     @Query(value = """
     SELECT m.*
     FROM monitor m
@@ -23,5 +26,5 @@ public interface MonitorRepository extends JpaRepository<Monitor, Long> {
       )
     """, nativeQuery = true)
     List<Monitor> findDueMonitors();
-    
+
 }
