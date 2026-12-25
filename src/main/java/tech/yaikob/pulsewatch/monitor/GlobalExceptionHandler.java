@@ -36,6 +36,18 @@ public class GlobalExceptionHandler {
         problemDetail.setProperty("errors", errors);
         return problemDetail;
     }
+    @ExceptionHandler(InvalidMonitorTargetException.class)
+    public ProblemDetail handleInvalidMonitorTarget(
+            InvalidMonitorTargetException ex
+    ) {
+        ProblemDetail problemDetail =
+                ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+
+        problemDetail.setTitle("Invalid Monitor Target");
+        problemDetail.setDetail(ex.getMessage());
+
+        return problemDetail;
+    }
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpectedException(Exception ex) {

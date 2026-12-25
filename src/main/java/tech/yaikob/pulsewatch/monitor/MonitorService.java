@@ -12,9 +12,14 @@ import tech.yaikob.pulsewatch.monitor.dto.MonitorResponse;
 @Service
 public class MonitorService {
     private final MonitorRepository monitorRepository;
+    private final MonitorTargetValidator targetValidator;
 
-    public MonitorService(MonitorRepository monitorRepository) {
+
+    public MonitorService( MonitorRepository monitorRepository,
+                           MonitorTargetValidator targetValidator
+    ) {
         this.monitorRepository = monitorRepository;
+        this.targetValidator = targetValidator;
     }
 
     private MonitorResponse toResponse(Monitor monitor) {
@@ -45,6 +50,7 @@ public class MonitorService {
 
     public MonitorResponse createMonitor(MonitorRequest monitor, Long userId) {
 
+        targetValidator.validate(monitor.url());
         Monitor newMonitor = new Monitor(monitor.name(), monitor.url(), monitor.checkIntervalSeconds());
         newMonitor.setOwnerId(userId);
         Monitor createdMonitor = monitorRepository.save(newMonitor);
@@ -63,7 +69,7 @@ public class MonitorService {
     @Transactional
     public MonitorResponse updateMonitor(Long id, MonitorRequest monitorRequest,Long ownerId){
         Monitor monitor = monitorRepository.findByIdAndOwnerId(id,ownerId).orElseThrow(()-> new MonitorNotFoundException(id));
-
+        targetValidator.validate(monitorRequest.url());
         monitor.setName(monitorRequest.name());
         monitor.setUrl(monitorRequest.url());
         monitor.setCheckIntervalSeconds(monitorRequest.checkIntervalSeconds());

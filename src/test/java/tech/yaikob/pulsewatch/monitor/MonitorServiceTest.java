@@ -3,6 +3,7 @@ package tech.yaikob.pulsewatch.monitor;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tech.yaikob.pulsewatch.monitor.dto.MonitorRequest;
 import tech.yaikob.pulsewatch.monitor.dto.MonitorResponse;
 
@@ -15,7 +16,8 @@ import static org.mockito.Mockito.*;
 class MonitorServiceTest {
 
     private final MonitorRepository repository = mock(MonitorRepository.class);
-    private final MonitorService service = new MonitorService(repository);
+    private final MonitorTargetValidator targetValidator = mock(MonitorTargetValidator.class);
+    private final MonitorService service = new MonitorService(repository, targetValidator);
 
     private static final Long USER_ID = 1L;
 
